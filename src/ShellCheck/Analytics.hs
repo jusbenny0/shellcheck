@@ -3207,10 +3207,24 @@ checkOverridingPath _ (T_SimpleCommand _ vars []) =
   where
     checkVar (T_Assignment id Assign "PATH" [] word)
         | not $ any (`isInfixOf` string) ["/bin", "/sbin" ] = do
-            when ('/' `elem` string && ':' `notElem` string) $ notify id
+            when ('/' `elem` string && ':' `notElem` string && not (extendsPath word)) $
+                notify id
             when (isLiteral word && ':' `notElem` string && '/' `notElem` string) $ notify id
         where string = concat $ oversimplify word
     checkVar _ = return ()
+    extendsPath word =
+        any ((== "PATH") . getBracedReference) expansions &&
+        any maySupplySeparator expansions
+      where
+        expansions = concatMap parameterExpansions $ getWordParts word
+        -- A leading colon in the modifier is part of the expansion operator.
+        maySupplySeparator s =
+            getBracedReference s /= "PATH" || ':' `elem` drop 1 (getBracedModifier s)
+
+    parameterExpansions (T_DollarBraced _ _ word) =
+        concat (oversimplify word) : concatMap parameterExpansions (getWordParts word)
+    parameterExpansions _ = []
+
     notify id = warn id 2123 "PATH is the shell search path. Use another name."
 checkOverridingPath _ _ = return ()
 
