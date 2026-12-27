@@ -3196,6 +3196,12 @@ prop_checkOverridingPath5 = verifyNot checkOverridingPath "PATH='/bin:/sbin'"
 prop_checkOverridingPath6 = verifyNot checkOverridingPath "PATH=\"$var/$foo\" cmd"
 prop_checkOverridingPath7 = verifyNot checkOverridingPath "PATH=$OLDPATH"
 prop_checkOverridingPath8 = verifyNot checkOverridingPath "PATH=$PATH:/stuff"
+prop_checkOverridingPath9 = verifyNot checkOverridingPath "PATH=\"/usr/libexec${PATH:+:$PATH}\""
+prop_checkOverridingPath10 = verifyNot checkOverridingPath "PATH=\"${PATH-}${PATH+:}/x\""
+prop_checkOverridingPath11 = verifyNot checkOverridingPath "PATH=\"/mypath${_pathsep:?}${PATH}\""
+prop_checkOverridingPath12 = verifyNot checkOverridingPath "PATH=\"/mypath${prefix:+:$PATH}\""
+prop_checkOverridingPath13 = verify checkOverridingPath "PATH=\"/mypath${_pathsep:?}${PATH_EXTRA}\""
+prop_checkOverridingPath14 = verify checkOverridingPath "PATH=\"$PATH/foo\""
 checkOverridingPath _ (T_SimpleCommand _ vars []) =
     mapM_ checkVar vars
   where
