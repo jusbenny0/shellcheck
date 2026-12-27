@@ -1,0 +1,38 @@
+name: kontrola SC2123
+on:
+  push:
+    branches: ['ci/kontrola-sc2123']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: haskell:9.6.7
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [base, fix, narrow]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select variant
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$PWD"
+          if [ ${{ matrix.v }} = base ]; then git checkout d41442190ed339cf4b10d13fd3adf65e87c94bd1 -- src; fi
+          if [ ${{ matrix.v }} = narrow ]; then
+            command -v python3 || { apt-get update || true; apt-get install -y python3; }
+            python3 -I .kontrola/narrow.py
+          fi
+          git diff eda7c1cd29d721da61c866fa26a519b24f91130b --stat -- src
+      - run: cabal update
+      - name: Matrix of inputs
+        shell: bash
+        run: |
+          cabal build exe:shellcheck
+          bash .kontrola/run.sh "$(cabal list-bin exe:shellcheck)"
+      - name: Test suite
+        run: cabal test --test-show-details=direct
