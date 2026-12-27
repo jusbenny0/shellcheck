@@ -1,0 +1,50 @@
+name: CI SC2123
+
+on:
+  push:
+    branches:
+      - 'ci/sc2123-*'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: haskell:9.6.7
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cabal update
+      - name: Run full test suite
+        run: cabal test --test-show-details=direct
+      - name: Check issue reproductions
+        shell: bash
+        run: |
+          cabal build exe:shellcheck
+          bin=$(cabal list-bin exe:shellcheck)
+          "$bin" --include=2123 -s sh - <<'SH'
+          case ":${PATH:-}:" in
+            *:/usr/libexec:*) ;;
+            *) PATH="/usr/libexec${PATH:+:$PATH}" ;;
+          esac
+          PATH="/some/path${PATH:+":${PATH}"}"
+          PATH="${PATH:+"${PATH}:"}/some/path"
+          PATH="${PATH-}${PATH+:}/some/path"
+          SH
+          "$bin" --include=2123 -s sh - <<'SH'
+          #!/usr/bin/env sh
+          _pathsep=':'
+          PATH="mypath${_pathsep:?}${PATH}"
+          PATH="/mypath${_pathsep:?}${PATH}"
+          SH
+          rc=0
+          output=$("$bin" --include=2123 --format=gcc -s sh - <<'SH'
+          PATH="$PATH/foo"
+          SH
+          ) || rc=$?
+          echo "$output"
+          test "$rc" -eq 1
+          grep -q SC2123 <<< "$output"
