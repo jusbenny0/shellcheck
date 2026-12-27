@@ -3196,15 +3196,47 @@ prop_checkOverridingPath5 = verifyNot checkOverridingPath "PATH='/bin:/sbin'"
 prop_checkOverridingPath6 = verifyNot checkOverridingPath "PATH=\"$var/$foo\" cmd"
 prop_checkOverridingPath7 = verifyNot checkOverridingPath "PATH=$OLDPATH"
 prop_checkOverridingPath8 = verifyNot checkOverridingPath "PATH=$PATH:/stuff"
+prop_checkOverridingPath9 = verifyNot checkOverridingPath "PATH=\"/usr/libexec${PATH:+:$PATH}\""
+prop_checkOverridingPath10 = verifyNot checkOverridingPath "PATH=\"${PATH-}${PATH+:}/x\""
+prop_checkOverridingPath11 = verifyNot checkOverridingPath "PATH=\"/mypath${_pathsep:?}${PATH}\""
+prop_checkOverridingPath12 = verifyNot checkOverridingPath "PATH=\"/mypath${prefix:+:$PATH}\""
+prop_checkOverridingPath13 = verify checkOverridingPath "PATH=\"/mypath${_pathsep:?}${PATH_EXTRA}\""
+prop_checkOverridingPath14 = verify checkOverridingPath "PATH=\"$PATH/foo\""
+prop_checkOverridingPath15 = verify checkOverridingPath "PATH=\"$PATH/$x\""
+prop_checkOverridingPath16 = verify checkOverridingPath "PATH=\"$HOME/tools$PATH\""
+prop_checkOverridingPath17 = verify checkOverridingPath "PATH=\"${PATH%:*}/foo\""
+prop_checkOverridingPath18 = verifyNot checkOverridingPath "PATH=\"/a$sep/b$sep$PATH\""
 checkOverridingPath _ (T_SimpleCommand _ vars []) =
     mapM_ checkVar vars
   where
     checkVar (T_Assignment id Assign "PATH" [] word)
         | not $ any (`isInfixOf` string) ["/bin", "/sbin" ] = do
-            when ('/' `elem` string && ':' `notElem` string) $ notify id
+            when ('/' `elem` string && ':' `notElem` string && not (extendsPath word)) $
+                notify id
             when (isLiteral word && ':' `notElem` string && '/' `notElem` string) $ notify id
         where string = concat $ oversimplify word
     checkVar _ = return ()
+
+    -- Whether $PATH is kept, and joined by a variable or by a modifier
+    -- like ${PATH:+:} that may contain the separator.
+    extendsPath word =
+        any ("PATH" `elem`) names &&
+        (any (any suppliesColon) expansions || any (any isJoined . pairs) names)
+      where
+        wordParts = nestedParts word
+        expansions = map (mapMaybe expansionString) wordParts
+        names = map (map (maybe "" getBracedReference . expansionString)) wordParts
+        pairs list = zip list $ drop 1 list
+        isJoined (x, y) = x /= "" && y /= "" && (x == "PATH") /= (y == "PATH")
+        suppliesColon s = getBracedModifier s `matches` re
+    re = mkRegex "^:?[-+=].*:"
+
+    nestedParts word =
+        let parts = getWordParts word
+        in parts : concat [nestedParts inner | T_DollarBraced _ _ inner <- parts]
+    expansionString (T_DollarBraced _ _ word) = Just . concat $ oversimplify word
+    expansionString _ = Nothing
+
     notify id = warn id 2123 "PATH is the shell search path. Use another name."
 checkOverridingPath _ _ = return ()
 
