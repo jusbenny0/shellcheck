@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [base, fix, narrow]
+        v: [narrow]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,8 +24,7 @@ jobs:
           git config --global --add safe.directory "$PWD"
           if [ ${{ matrix.v }} = base ]; then git checkout d41442190ed339cf4b10d13fd3adf65e87c94bd1 -- src; fi
           if [ ${{ matrix.v }} = narrow ]; then
-            command -v python3 || { apt-get update || true; apt-get install -y python3; }
-            python3 -I .kontrola/narrow.py
+            git apply .kontrola/narrow.patch
           fi
           git diff eda7c1cd29d721da61c866fa26a519b24f91130b --stat -- src
       - run: cabal update

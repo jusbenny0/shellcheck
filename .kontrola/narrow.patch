@@ -1,0 +1,40 @@
+diff --git a/src/ShellCheck/Analytics.hs b/src/ShellCheck/Analytics.hs
+index 259249c..f1ede39 100644
+--- a/src/ShellCheck/Analytics.hs
++++ b/src/ShellCheck/Analytics.hs
+@@ -3212,18 +3212,25 @@ checkOverridingPath _ (T_SimpleCommand _ vars []) =
+             when (isLiteral word && ':' `notElem` string && '/' `notElem` string) $ notify id
+         where string = concat $ oversimplify word
+     checkVar _ = return ()
++    -- Whether $PATH is kept, and joined by a variable or by a modifier
++    -- like ${PATH:+:} that may contain the separator.
+     extendsPath word =
+-        any ((== "PATH") . getBracedReference) expansions &&
+-        any maySupplySeparator expansions
++        any ("PATH" `elem`) names &&
++        (any (any suppliesColon) expansions || any (any isJoined . pairs) names)
+       where
+-        expansions = concatMap parameterExpansions $ getWordParts word
+-        -- A leading colon in the modifier is part of the expansion operator.
+-        maySupplySeparator s =
+-            getBracedReference s /= "PATH" || ':' `elem` drop 1 (getBracedModifier s)
+-
+-    parameterExpansions (T_DollarBraced _ _ word) =
+-        concat (oversimplify word) : concatMap parameterExpansions (getWordParts word)
+-    parameterExpansions _ = []
++        wordParts = nestedParts word
++        expansions = map (mapMaybe expansionString) wordParts
++        names = map (map (maybe "" getBracedReference . expansionString)) wordParts
++        pairs list = zip list $ drop 1 list
++        isJoined (x, y) = x /= "" && y /= "" && (x == "PATH") /= (y == "PATH")
++        suppliesColon s = getBracedModifier s `matches` re
++    re = mkRegex "^:?[-+=].*:"
++
++    nestedParts word =
++        let parts = getWordParts word
++        in parts : concat [nestedParts inner | T_DollarBraced _ _ inner <- parts]
++    expansionString (T_DollarBraced _ _ word) = Just . concat $ oversimplify word
++    expansionString _ = Nothing
+ 
+     notify id = warn id 2123 "PATH is the shell search path. Use another name."
+ checkOverridingPath _ _ = return ()
